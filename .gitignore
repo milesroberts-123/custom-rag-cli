@@ -227,3 +227,6 @@ __marimo__/
 .slim/worktrees/
 .slim/worktrees.json
 # END oh-my-opencode-slim worktrees
+
+# session transcripts are archived to Google Drive now
+transcripts/

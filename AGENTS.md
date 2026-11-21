@@ -58,11 +58,10 @@ lint/format/test checks in CI.
 
 ## Session transcripts
 
-- Before every `git push`, run `scripts/export-session.sh <session-name>` and
-  commit the new `transcripts/*.json.xz` with that push. The script uses
-  `OPENCODE_SESSION_ID` for the current session.
-- The default export is complete; `--sanitize` redacts tool inputs and outputs
-  and should only be used when the transcript leaves the repo.
+- Transcripts are archived to `gdrive-personal:TRANSCRIPTS/` by
+  `~/bin/export-session-drive` under a daily timer, sanitized. Never commit them
+  to git.
+- On demand for the current session: `~/bin/export-session-drive`.
 
 ## Environment files
 
