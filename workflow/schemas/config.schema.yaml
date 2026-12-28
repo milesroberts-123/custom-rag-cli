@@ -422,6 +422,14 @@ properties:
         type: string
       summary:
         type: string
+      summary_provider:
+        type: string
+        enum:
+          - local
+          - cloud
+        default: local
+      summary_cloud:
+        type: string
       tissue_params:
         type: object
         default: {}
@@ -459,6 +467,13 @@ properties:
         type: string
       api_key:
         type: string
+      cloud:
+        type: object
+        properties:
+          server_url:
+            type: string
+          api_key:
+            type: string
     required:
       - server_url
       - api_key

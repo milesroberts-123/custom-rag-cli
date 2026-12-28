@@ -21,13 +21,27 @@ import requests
 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
+PROVIDERS = ("local", "cloud")
+CLOUD_SERVER = "https://ollama.com"
 
-def _server(server_url):
+
+def _server(server_url, provider="local"):
+    if provider == "cloud":
+        return (
+            os.environ.get("OLLAMA_CLOUD_SERVER") or server_url or CLOUD_SERVER
+        ).rstrip("/")
     return (os.environ.get("OLLAMA_SERVER") or server_url).rstrip("/")
 
 
-def _key(api_key):
+def _key(api_key, provider="local"):
+    if provider == "cloud":
+        return os.environ.get("OLLAMA_CLOUD_API_KEY") or api_key or ""
     return os.environ.get("OLLAMA_API_KEY") or api_key
+
+
+def _check_provider(provider):
+    if provider not in PROVIDERS:
+        raise ValueError(f"unknown provider {provider!r}; expected one of {PROVIDERS}")
 
 
 def systemone(
@@ -73,7 +87,14 @@ def systemone(
 def _extract_json(text):
     text = text.strip()
     fenced = re.search(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL)
-    return fenced.group(1) if fenced else text
+    if fenced:
+        return fenced.group(1)
+    # Cloud models reject forced JSON mode and may wrap the object in prose.
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        return text[start : end + 1]
+    return text
 
 
 class TruncatedResponse(RuntimeError):
@@ -88,18 +109,26 @@ def chat_json(
     model_params=None,
     max_tokens=1024,
     retries=3,
+    provider="local",
 ):
     """Send a chat request that must return a JSON object.
 
-    JSON mode is forced and generation is capped at ``max_tokens``. Thinking
-    is disabled by default; a step opts in with ``{"think": true}`` in its
-    model params, which this function pulls out and sends as the top-level
-    ``think`` field (it is not an Ollama runtime option). Everything else in
-    ``model_params`` maps to runtime ``options`` (e.g. ``temperature``).
-    Transient failures (connection loss, timeouts, HTTP 429/5xx from a busy
-    shared server) are retried with backoff; JSON validation failures still
-    propagate so callers can run their own correction loops.
+    On the ``local`` provider JSON mode is forced and ``OLLAMA_SERVER`` /
+    ``OLLAMA_API_KEY`` override the passed values (the Savio runner points
+    every rule at the GPU node that way). The ``cloud`` provider resolves from
+    ``OLLAMA_CLOUD_SERVER`` / ``OLLAMA_CLOUD_API_KEY`` and never consults the
+    local overrides; it omits ``format: "json"`` because Ollama Cloud models do
+    not support structured outputs, so replies may carry fences or prose.
+
+    Generation is capped at ``max_tokens``. Thinking is disabled by default; a
+    step opts in with ``{"think": true}`` in its model params, which this
+    function pulls out and sends as the top-level ``think`` field (it is not an
+    Ollama runtime option). Everything else in ``model_params`` maps to runtime
+    ``options`` (e.g. ``temperature``). Transient failures (connection loss,
+    timeouts, HTTP 429/5xx) are retried with backoff; JSON validation failures
+    still propagate so callers can run their own correction loops.
     """
+    _check_provider(provider)
     params = dict(model_params or {})
     think = bool(params.pop("think", False))
     options = dict(params)
@@ -108,12 +137,13 @@ def chat_json(
         "model": model,
         "messages": messages,
         "stream": False,
-        "format": "json",
         "think": think,
         "options": dict(options),
     }
-    headers = {"Authorization": f"Bearer {_key(api_key)}"}
-    url = f"{_server(server_url)}/api/chat"
+    if provider == "local":
+        payload["format"] = "json"
+    headers = {"Authorization": f"Bearer {_key(api_key, provider)}"}
+    url = f"{_server(server_url, provider)}/api/chat"
 
     delay = 5.0
     escalated = False
@@ -133,6 +163,21 @@ def chat_json(
                 time.sleep(delay)
                 delay *= 2
                 continue
+            if response.status_code in {401, 402, 403}:
+                try:
+                    detail = response.json().get("error", "")
+                except ValueError:
+                    detail = response.text[:200]
+                hint = (
+                    "Set OLLAMA_CLOUD_API_KEY (or ollama.cloud.api_key) and check "
+                    "the account balance"
+                    if provider == "cloud"
+                    else "Check OLLAMA_API_KEY / ollama.api_key"
+                )
+                raise RuntimeError(
+                    f"model {model!r} rejected at {url} "
+                    f"(HTTP {response.status_code}: {detail}). {hint}."
+                )
             response.raise_for_status()
             break
 

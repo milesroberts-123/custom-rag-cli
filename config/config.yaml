@@ -434,6 +434,10 @@ models:
   study: qwen3.8
   study_decision: tev1:4b
   summary: qwen3.8
+  # "local" uses the Ollama server started by run.sh; "cloud" sends paper
+  # summaries to Ollama Cloud with summary_cloud and ollama.cloud credentials.
+  summary_provider: local
+  summary_cloud: deepseek-v4.1-flash
   rna_type_params:
     temperature: 0
   tissue_params:
@@ -453,3 +457,7 @@ models:
 ollama:
   server_url: http://127.0.0.1:11434
   api_key: ollama
+  cloud:
+    server_url: https://ollama.com
+    # Prefer the OLLAMA_CLOUD_API_KEY environment variable over this value.
+    api_key: ""

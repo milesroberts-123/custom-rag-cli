@@ -214,6 +214,8 @@ the Savio run.sh recipe.
 | `study_decision` | `tev1:4b` | Tev1 decision model for study condition. |
 | `exposure` | `qwen3.8` | Chat model for exposure labeling. |
 | `summary` | `qwen3.8` | Chat model for paper summarization. |
+| `summary_provider` | `local` | `local` or `cloud`; where `summarize_paper` sends requests. |
+| `summary_cloud` | `deepseek-v4.1-flash` | Model used when `summary_provider` is `cloud`. |
 
 Each `*_params` key is passed to the corresponding model request as Ollama
 runtime options. The defaults set `temperature: 0` for deterministic calls.
@@ -234,12 +236,20 @@ from the reasoning pass. Transient connection failures, timeouts, and HTTP
 |---|---|---|
 | `server_url` | `http://127.0.0.1:11434` | Ollama server used by the rule scripts. |
 | `api_key` | `ollama` | Placeholder key for the OpenAI-compatible client. |
+| `cloud.server_url` | `https://ollama.com` | Ollama Cloud base URL for cloud-provider calls. |
+| `cloud.api_key` | `""` | Cloud API key; prefer `OLLAMA_CLOUD_API_KEY`. |
 
 Environment variables override these values:
 
-- `OLLAMA_SERVER` overrides `ollama.server_url`.
-- `OLLAMA_API_KEY` overrides `ollama.api_key`.
+- `OLLAMA_SERVER` overrides `ollama.server_url` (local provider only).
+- `OLLAMA_API_KEY` overrides `ollama.api_key` (local provider only).
+- `OLLAMA_CLOUD_SERVER` overrides `ollama.cloud.server_url`.
+- `OLLAMA_CLOUD_API_KEY` overrides `ollama.cloud.api_key`.
 - `NCBI_API_KEY` is read according to `ncbi.api_key_env`.
+
+The local overrides never touch cloud calls: `summary_provider: cloud` reads
+only the cloud variables and `ollama.cloud`, so a GPU-node `OLLAMA_SERVER`
+export cannot redirect a summary request.
 
 ## Running
 

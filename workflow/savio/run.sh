@@ -62,5 +62,21 @@ if ! curl -sf "$OLLAMA_SERVER/api/tags" >/dev/null; then
     exit 1
 fi
 
+# Ollama Cloud pay-as-you-go allows 3 concurrent requests; only the summary
+# rule declares cloud_slots, so the cap is inert for local runs.
+CLOUD_RES=()
+PROVIDER="$(python - <<'PY' 2>/dev/null || true
+import yaml
+
+with open("config/config.yaml") as handle:
+    print(yaml.safe_load(handle).get("models", {}).get("summary_provider", "local"))
+PY
+)"
+if [[ "${PROVIDER:-local}" == "cloud" ]]; then
+    CLOUD_SLOTS="${CLOUD_SLOTS:-3}"
+    CLOUD_RES=(--resources "cloud_slots=${CLOUD_SLOTS}")
+    echo "Paper summaries use Ollama Cloud (cloud_slots=${CLOUD_SLOTS})"
+fi
+
 # run snakemake with any extra arguments passed through
-snakemake --sdm conda --no-temp "$@"
+snakemake --sdm conda --no-temp ${CLOUD_RES[@]+"${CLOUD_RES[@]}"} "$@"

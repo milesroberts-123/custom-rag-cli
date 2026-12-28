@@ -199,3 +199,102 @@ def test_chat_json_raises_when_still_truncated(monkeypatch):
     monkeypatch.setattr(llm.requests, "post", fake_post)
     with pytest.raises(llm.TruncatedResponse):
         llm.chat_json("http://x", "k", "m", _messages(), max_tokens=4096)
+
+
+def test_chat_json_cloud_ignores_local_env_and_omits_format(monkeypatch):
+    calls = []
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        calls.append({"url": url, "payload": json, "headers": headers})
+        return _Response()
+
+    monkeypatch.setenv("OLLAMA_SERVER", "http://gpu-node:11434")
+    monkeypatch.setenv("OLLAMA_API_KEY", "local-key")
+    monkeypatch.setenv("OLLAMA_CLOUD_API_KEY", "cloud-key")
+    monkeypatch.setattr(llm.requests, "post", fake_post)
+    result = llm.chat_json(
+        "https://ollama.com",
+        "config-key",
+        "deepseek-v4.1-flash",
+        _messages(),
+        provider="cloud",
+    )
+    assert result == {"ok": True}
+    assert calls[0]["url"] == "https://ollama.com/api/chat"
+    assert calls[0]["headers"]["Authorization"] == "Bearer cloud-key"
+    assert "format" not in calls[0]["payload"]
+
+
+def test_chat_json_cloud_uses_configured_key_when_env_absent(monkeypatch):
+    monkeypatch.delenv("OLLAMA_CLOUD_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_CLOUD_SERVER", raising=False)
+    monkeypatch.setenv("OLLAMA_API_KEY", "local-key")
+    captured = {}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        captured["headers"] = headers
+        captured["url"] = url
+        return _Response()
+
+    monkeypatch.setattr(llm.requests, "post", fake_post)
+    llm.chat_json(
+        "https://ollama.com", "config-key", "m", _messages(), provider="cloud"
+    )
+    assert captured["headers"]["Authorization"] == "Bearer config-key"
+    assert captured["url"] == "https://ollama.com/api/chat"
+
+
+def test_chat_json_local_still_honours_env_override(monkeypatch):
+    captured = {}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        captured["url"] = url
+        return _Response()
+
+    monkeypatch.setenv("OLLAMA_SERVER", "http://gpu-node:11434")
+    monkeypatch.setattr(llm.requests, "post", fake_post)
+    llm.chat_json("http://127.0.0.1:11434", "k", "qwen3.8", _messages())
+    assert captured["url"] == "http://gpu-node:11434/api/chat"
+
+
+def test_chat_json_cloud_parses_fenced_and_prose_json(monkeypatch):
+    content = 'Here is the summary:\n```json\n{"study_setting": "field"}\n```'
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        return _Response(content={"message": {"content": content}})
+
+    monkeypatch.setattr(llm.requests, "post", fake_post)
+    result = llm.chat_json(
+        "https://ollama.com", "k", "m", _messages(), provider="cloud"
+    )
+    assert result == {"study_setting": "field"}
+
+
+def test_chat_json_cloud_parses_prose_wrapped_object(monkeypatch):
+    content = 'Summary: {"study_setting": "greenhouse"} end.'
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        return _Response(content={"message": {"content": content}})
+
+    monkeypatch.setattr(llm.requests, "post", fake_post)
+    result = llm.chat_json(
+        "https://ollama.com", "k", "m", _messages(), provider="cloud"
+    )
+    assert result == {"study_setting": "greenhouse"}
+
+
+def test_chat_json_cloud_auth_error_names_env_var(monkeypatch):
+    monkeypatch.setattr(
+        llm.requests,
+        "post",
+        lambda *a, **k: _Response(
+            status_code=401, content={"error": "invalid api key"}
+        ),
+    )
+    with pytest.raises(RuntimeError, match="OLLAMA_CLOUD_API_KEY"):
+        llm.chat_json("https://ollama.com", "k", "m", _messages(), provider="cloud")
+
+
+def test_chat_json_rejects_unknown_provider():
+    with pytest.raises(ValueError, match="unknown provider"):
+        llm.chat_json("http://x", "k", "m", _messages(), provider="bogus")

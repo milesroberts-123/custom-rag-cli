@@ -146,7 +146,13 @@ Moved out of AGENTS.md on 2026-11-19 to keep per-turn context small. Content is 
   `study_setting` with a required verbatim quote from a Methods-first excerpt,
   and `label_study_condition` maps that quote to a PECO label
   (`source: paper_rules`) only when the summary is not low-confidence and the
-  setting maps via `paper.study_setting_map`.
+  setting maps via `paper.study_setting_map`. `summarize_paper` can route to
+  Ollama Cloud (`models.summary_provider: cloud`): `llm.chat_json(provider=...)`
+  resolves cloud credentials from `OLLAMA_CLOUD_*` only, omits `format: json`
+  (cloud rejects structured outputs) and parses fences/prose tolerantly. The
+  `summarize_paper` rule declares the `cloud_slots` resource so the Savio
+  runner can cap concurrency at the plan's limit (3 for pay-as-you-go).
+  Every summary record stores `provider` and `model` for provenance.
 - RNA-type classification has a strategy fallback: `library_strategy: RNA-Seq`
   (or a transcriptomic source with an unnamed strategy) yields `mrna` when no
   selection rule produced another category. Without it, cDNA/PCR/RANDOM/

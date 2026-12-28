@@ -140,7 +140,9 @@ def _normalize(parsed):
     return conditions
 
 
-def _summarize(server_url, api_key, model, model_params, prjna, excerpt):
+def _summarize(
+    server_url, api_key, model, model_params, prjna, excerpt, provider="local"
+):
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": PROMPT.format(prjna=prjna, excerpt=excerpt)},
@@ -149,7 +151,13 @@ def _summarize(server_url, api_key, model, model_params, prjna, excerpt):
     for _ in range(3):
         try:
             parsed = chat_json(
-                server_url, api_key, model, messages, model_params, max_tokens=2048
+                server_url,
+                api_key,
+                model,
+                messages,
+                model_params,
+                max_tokens=2048,
+                provider=provider,
             )
             if isinstance(parsed, dict):
                 return _normalize(parsed)
@@ -157,6 +165,14 @@ def _summarize(server_url, api_key, model, model_params, prjna, excerpt):
         except (ValueError, json.JSONDecodeError) as error:
             last_error = error
     raise RuntimeError(f"could not summarize {prjna}: {last_error}")
+
+
+def _endpoint(params):
+    """Pick the model, base URL and key for the configured summary provider."""
+    provider = params.provider
+    if provider == "cloud":
+        return provider, params.cloud_model, params.cloud_server, params.cloud_api_key
+    return provider, params.model, params.server_url, params.api_key
 
 
 from script_logging import setup as _setup
@@ -172,6 +188,8 @@ def main():
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     prjna = paper["prjna"]
 
+    provider, model, server_url, api_key = _endpoint(snakemake.params)
+
     if paper.get("status") in ("none", "error"):
         LOGGER.info(
             "%s: no usable publication (%s); writing stub",
@@ -185,6 +203,8 @@ def main():
             "text_source": None,
             "fetch_status": paper.get("status"),
             "conditions": None,
+            "provider": provider,
+            "model": model,
         }
     else:
         max_chars = int(snakemake.params.max_chars)
@@ -200,18 +220,21 @@ def main():
             low_confidence = True
 
         LOGGER.info(
-            "%s: summarizing %d characters (%s)",
+            "%s: summarizing %d characters (%s) with %s/%s",
             prjna,
             len(excerpt),
             paper.get("status"),
+            provider,
+            model,
         )
         conditions = _summarize(
-            snakemake.params.server_url,
-            snakemake.params.api_key,
-            snakemake.params.model,
+            server_url,
+            api_key,
+            model,
             snakemake.params.model_params,
             prjna,
             excerpt,
+            provider=provider,
         )
         result = {
             "prjna": prjna,
@@ -223,6 +246,8 @@ def main():
             else "abstract",
             "prompt_version": PROMPT_VERSION,
             "conditions": conditions,
+            "provider": provider,
+            "model": model,
         }
 
     with open(output, "w") as handle:
