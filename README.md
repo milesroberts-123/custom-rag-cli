@@ -148,12 +148,13 @@ of concurrent requests the server can hold (per-token latency does not
 improve). A 4-GPU job waits longer in the queue, so keep windows around
 1,000 runs.
 
-Paper summaries can instead run on Ollama Cloud: set
-`models.summary_provider: cloud` and `models.summary_cloud` (default
-`deepseek-v4.1-flash`), and provide a key via `OLLAMA_CLOUD_API_KEY` or
-`ollama.cloud.api_key`. Cloud models do not support structured outputs, so the
-cloud path omits JSON mode and parses the reply tolerantly; the local path is
-unchanged. Pay-as-you-go accounts allow 3 concurrent requests, so
+Paper summaries run on Ollama Cloud: `config/config.yaml` sets
+`models.summary_provider: cloud` with `models.summary_cloud:
+deepseek-v4.1-flash`. Provide a key via `OLLAMA_CLOUD_API_KEY` or
+`ollama.cloud.api_key`; set `summary_provider: local` to use the GPU server's
+`models.summary` (qwen3.8) instead. Cloud models do not support structured
+outputs, so the cloud path omits JSON mode and parses the reply tolerantly; the
+local path is unchanged. Pay-as-you-go accounts allow 3 concurrent requests, so
 `workflow/savio/run.sh` passes `--resources cloud_slots=3` when the provider is
 `cloud` (override with `CLOUD_SLOTS`). Summaries are ~800 calls for the whole
 corpus, roughly $3 at list prices. Each summary JSON records the `provider`

@@ -436,7 +436,7 @@ models:
   summary: qwen3.8
   # "local" uses the Ollama server started by run.sh; "cloud" sends paper
   # summaries to Ollama Cloud with summary_cloud and ollama.cloud credentials.
-  summary_provider: local
+  summary_provider: cloud
   summary_cloud: deepseek-v4.1-flash
   rna_type_params:
     temperature: 0

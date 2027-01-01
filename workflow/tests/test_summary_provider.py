@@ -76,12 +76,12 @@ def test_summarize_retries_and_raises_when_not_json(monkeypatch):
         )
 
 
-def test_shipped_config_defaults_summaries_to_local():
+def test_shipped_config_routes_summaries_to_ollama_cloud():
     config = yaml.safe_load(
         (Path(__file__).resolve().parents[2] / "config" / "config.yaml").read_text()
     )
-    assert config["models"]["summary_provider"] == "local"
-    assert config["models"]["summary_cloud"]
+    assert config["models"]["summary_provider"] == "cloud"
+    assert config["models"]["summary_cloud"] == "deepseek-v4.1-flash"
     assert config["ollama"]["cloud"]["server_url"] == "https://ollama.com"
 
 
